@@ -209,7 +209,7 @@ function cleanup(){
   micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
   $('start').disabled=false;$('stop').disabled=true;
 }
-const settingsEls=[...document.querySelectorAll('label,input,select,#start')];
+const settingsEls=[...document.querySelectorAll('label,input,select')];
 if(params.get('key')){
   // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
   settingsEls.forEach(el=>el.style.display='none');
@@ -226,6 +226,6 @@ if(params.get('key')){
     location.href=location.pathname+'?'+q.toString();
   };
 }
-if(params.get('autostart')==='1')$('start').click();
+if(params.get('autostart')==='1'&&params.get('key'))$('start').click();
 $('stop').onclick=()=>{ws?.close();cleanup();log('おわったよ');};
 </script></body></html>
