@@ -200,8 +200,8 @@ function startChat(){
       if(!m)continue;
       const[,user,text]=m;
       if(user==='miyaroai'||user==='nightbot')continue;
-      if($('only').checked&&!/(ミヤローイ|みやろーい|みやろい|ミヤロイ|ローイ|@miyaroai)/.test(text))continue;
-      chatQueue.push(user+': '+text);if($('only').checked)setGate(true,'チャット呼びかけ');
+      if(!/(ミヤローイ|みやろーい|みやろい|ミヤロイ|ミアロイ|ローイ|ろーい|ろい|@miyaroai)/.test(text))continue;
+      chatQueue.push(user+': '+text);mutedUntil=0;
       log('💬 '+user+': '+text);
     }
   };
