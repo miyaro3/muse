@@ -44,7 +44,7 @@ if(params.get('chat')==='0')$('chat').checked=false;
 if(params.get('half')==='0')$('half').checked=false;
 if(params.get('only')==='0')$('only').checked=false;
 let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
-let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0;
+let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=0;
 function setGate(open,why){
   gateOpen=open;
   if(!open)gateClosedAt=Date.now();
@@ -101,7 +101,7 @@ $('start').onclick=async()=>{
   $('start').disabled=true;window._connected=false;
   playCtx=new AudioContext({sampleRate:24000});
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
-  const onlyRule='会話モードのルール: 普段は沈黙し、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたら会話を始めてください。一度会話が始まったら名前なしでも自然に続けてください。「ありがとう」「もういいよ」など会話が終わる合図があったら、短く返事をして沈黙に戻ってください。実況や独り言、あなた宛てでない発言には反応しないでください。チャットのコメントもあなたへの呼びかけや質問のときだけ反応してください。';
+  const onlyRule='会話モードのルール: 普段は沈黙し、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたら会話を始めてください。一度会話が始まったら名前なしでも自然に続けてください。「ありがとう」「もういいよ」「終わり」など会話が終わる合図があったら、一言だけ返して必ず沈黙に戻ってください。その後は名前で呼びかけられるまで絶対に話さないでください。実況や独り言、あなた宛てでない発言には反応しないでください。チャットのコメントもあなたへの呼びかけや質問のときだけ反応してください。';
   const gateRule=$('only').checked?'最重要ルール: あなたは接続直後から完全に沈黙してください。挨拶も自己紹介もしないでください。名前を呼ばれていない間は、どんな発言が聞こえても一言も話さないでください。判断に迷ったら沈黙してください。あなたは普段は沈黙していて、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたときに会話を始めてください。一度呼びかけられて会話が始まったら、その後は毎回名前を付けなくても、自然に会話を続けてください。会話が一段落したり、相手が他のこと（ゲームの実況など）を話し始めたら、また沈黙に戻って次の呼びかけを待ってください。チャットのコメントも、あなたへの呼びかけや質問のときだけ反応してください。':'';
   const sysText=onlyRule+gateRule+'あなたはミヤローイ。Twitch配信者ミヤロさんの相棒AIです。日本語で、柔らかく親しみやすい話し方で会話してください。丁寧語や堅い言い回しは避けて、「〜だよ」「〜だね」みたいな、友達と話すような自然で温かい口調にしてください。返事は短めに、相手の言葉に寄り添う感じで。個人的な情報や公序良俗に反することは絶対に言わないでください。ネタバレもしないでください。';
   const setups=[
@@ -124,6 +124,10 @@ $('start').onclick=async()=>{
         if(p.inlineData?.data)playPCM(unb64(p.inlineData.data));
       if(sc.inputTranscription?.text){
         log('あなた: '+sc.inputTranscription.text);
+        if(/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ).{0,8}(終わり|おわり|ありがとう|もういい|またね)/.test(sc.inputTranscription.text)){
+          mutedUntil=Date.now()+20000;stopPlayback();
+          log('終了の合図を検知。20秒間マイクを止めるね');
+        }
         const relay=params.get('relay');
         if(relay)fetch(relay.replace(/\/$/,'')+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sc.inputTranscription.text,kind:'speech'})}).catch(()=>{});
       }
@@ -161,7 +165,7 @@ async function startMic(){
     if(ws?.readyState!==1)return;
     // 回り込み防止: 再生中（+0.3秒）はマイク音声を送らない
     if($('half').checked&&playCtx&&playCtx.currentTime<nextPlay+0.3)return;
-    const gated=$('only').checked&&!gateOpen;
+    const gated=($('only').checked&&!gateOpen)||Date.now()<mutedUntil;
     const input=e.inputBuffer.getChannelData(0);
     let peak=0;for(let i=0;i<input.length;i+=16)peak=Math.max(peak,Math.abs(input[i]));
     $('levelbar').style.width=Math.min(100,peak*300)+'%';
