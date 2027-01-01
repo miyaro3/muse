@@ -125,7 +125,7 @@ $('start').onclick=async()=>{
         if(p.inlineData?.data)playPCM(unb64(p.inlineData.data));
       if(sc.inputTranscription?.text){
         log('あなた: '+sc.inputTranscription.text);
-        if(/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ).{0,8}(終わり|おわり|ありがとう|もういい|またね)/.test(sc.inputTranscription.text)){
+        if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
           mutedUntil=Date.now()+20000;stopPlayback();
           log('終了の合図を検知。20秒間マイクを止めるね');
         }
