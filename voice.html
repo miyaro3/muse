@@ -122,12 +122,15 @@ $('start').onclick=async()=>{
     if(sc){
       if(sc.interrupted)stopPlayback();
       for(const p of sc.modelTurn?.parts||[])
-        if(p.inlineData?.data)playPCM(unb64(p.inlineData.data));
+        if(p.inlineData?.data&&Date.now()>=mutedUntil)playPCM(unb64(p.inlineData.data));
       if(sc.inputTranscription?.text){
         log('あなた: '+sc.inputTranscription.text);
-        if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
+        if(Date.now()<mutedUntil&&/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ)/.test(sc.inputTranscription.text)){
+          mutedUntil=0;log('呼びかけ検知。再開するね');
+        }
+        else if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
           mutedUntil=Date.now()+20000;stopPlayback();
-          log('終了の合図を検知。20秒間マイクを止めるね');
+          log('終了の合図を検知。20秒間返事を止めるね（名前を呼べば再開）');
         }
         const relay=params.get('relay');
         if(relay)fetch(relay.replace(/\/$/,'')+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sc.inputTranscription.text,kind:'speech'})}).catch(()=>{});
@@ -166,7 +169,7 @@ async function startMic(){
     if(ws?.readyState!==1)return;
     // 回り込み防止: 再生中（+0.3秒）はマイク音声を送らない
     if($('half').checked&&playCtx&&playCtx.currentTime<nextPlay+0.3)return;
-    const gated=($('only').checked&&!gateOpen)||Date.now()<mutedUntil;
+    const gated=($('only').checked&&!gateOpen);
     const input=e.inputBuffer.getChannelData(0);
     let peak=0;for(let i=0;i<input.length;i+=16)peak=Math.max(peak,Math.abs(input[i]));
     $('levelbar').style.width=Math.min(100,peak*300)+'%';
