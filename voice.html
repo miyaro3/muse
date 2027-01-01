@@ -34,6 +34,8 @@ button:disabled{background:#555}
 <script>
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
+window.onerror=(m)=>log('ページエラー: '+m);
+log('ページ読み込み完了 v3');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -92,6 +94,7 @@ function playPCM(buf){
 function stopPlayback(){sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];nextPlay=0;}
 
 $('start').onclick=async()=>{
+  log('開始ボタンが押されたよ');
   const key=$('key').value.trim();
   if(!key){log('APIキーを入れてね');return;}
   localStorage.setItem('gemini_key',key);
