@@ -43,6 +43,7 @@ if(params.get('model'))$('model').value='models/'+params.get('model');
 if(params.get('chat')==='0')$('chat').checked=false;
 if(params.get('half')==='0')$('half').checked=false;
 if(params.get('only')==='0')$('only').checked=false;
+if(params.get('only')==='1')$('only').checked=false; // 門番は廃止
 let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
 let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=0;
 function setGate(open,why){
@@ -94,7 +95,7 @@ function playPCM(buf){
 function stopPlayback(){sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];nextPlay=0;}
 
 $('start').onclick=async()=>{
-  log('開始ボタンが押されたよ');
+  log('開始ボタンが押されたよ (門番='+$('only').checked+')');
   const key=$('key').value.trim();
   if(!key){log('APIキーを入れてね');return;}
   localStorage.setItem('gemini_key',key);
