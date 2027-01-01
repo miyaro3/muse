@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<title>ミヤローイ 音声会話</title>
+<style>
+body{font-family:sans-serif;background:#18181b;color:#efeff1;max-width:640px;margin:40px auto;padding:0 16px}
+input,select,button{font-size:16px;padding:8px;margin:4px 0;width:100%;box-sizing:border-box}
+button{background:#9146ff;color:#fff;border:0;border-radius:6px;cursor:pointer}
+button:disabled{background:#555}
+#log{white-space:pre-wrap;background:#0e0e10;border-radius:6px;padding:12px;min-height:160px;font-size:14px}
+</style></head><body>
+<h2>🎙️ ミヤローイ 音声会話</h2>
+<label>Gemini APIキー（このブラウザにだけ保存されます）</label>
+<input id="key" type="password" placeholder="AIza...">
+<label>モデル</label>
+<select id="model">
+  <option value="models/gemini-4-live">gemini-4-live（回数制限なし表記）</option>
+  <option value="models/gemini-live-1">gemini-live-1</option>
+  </select>
+<label>声</label>
+<select id="voice">
+  <option>Aoede</option><option>Kore</option><option>Leda</option>
+  <option>Puck</option><option>Charon</option><option>Fenrir</option>
+  <option>Orus</option><option>Zephyr</option>
+</select>
+<label><input id="chat" type="checkbox" checked style="width:auto"> 配信チャットを読んで反応する</label>
+<label><input id="half" type="checkbox" checked style="width:auto"> ミヤローイが話してる間はマイクを止める（回り込み防止）</label>
+<label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
+<button id="start">会話をはじめる</button>
+<button id="stop" disabled>会話をおわる</button>
+<button id="gatebtn">会話モード切替（MキーでもOK）</button>
+<div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
+<div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
+<div id="log"></div>
+<script>
+const $=id=>document.getElementById(id);
+const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
+const params=new URLSearchParams(location.search);
+$('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
+if(params.get('voice'))$('voice').value=params.get('voice');
+if(params.get('model'))$('model').value='models/'+params.get('model');
+if(params.get('chat')==='0')$('chat').checked=false;
+if(params.get('half')==='0')$('half').checked=false;
+if(params.get('only')==='0')$('only').checked=false;
+let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
+let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0;
+function setGate(open,why){
+  gateOpen=open;
+  if(!open)gateClosedAt=Date.now();
+  $('gate').textContent=open?'🟢 会話モード':'🔇 待機中（「ミヤローイ」と呼んでね）';
+  log((open?'会話モード開始':'待機に戻った')+(why?' ('+why+')':''));
+  clearTimeout(gateTimer);
+  if(open){
+    gateTimer=setTimeout(()=>setGate(false,'90秒経過'),90000);
+    // 呼びかけ直前の音声も送る
+    if(ws?.readyState===1)for(const chunk of audioBuffer)
+      ws.send(JSON.stringify({realtimeInput:{audio:{data:chunk,mimeType:'audio/pcm;rate=16000'}}}));
+    audioBuffer=[];
+  }
+}
+$('gatebtn').onclick=()=>setGate(!gateOpen,'ボタン');
+document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m')setGate(!gateOpen,'Mキー');});
+function startWakeDetector(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR||!$('only').checked)return;
+  recog=new SR();recog.lang='ja-JP';recog.continuous=true;recog.interimResults=true;
+  recog.onresult=e=>{
+    let text='';
+    for(let i=e.resultIndex;i<e.results.length;i++)text+=e.results[i][0].transcript;
+    const t=text.replace(/\s/g,'');
+    log('聞き取り: '+t.slice(-40));
+    if(!gateOpen&&Date.now()-gateClosedAt>5000&&/(ミヤローイ|みやろーい|みやろい|ミヤロイ|ミアロイ|みあろい|ローイ)/.test(t))setGate(true,'呼びかけ検知');
+    else if(gateOpen&&/(ミヤローイ|みやろーい|みやろい|ミアロイ|ローイ).{0,6}(ありがとう|もういい|おわり|終わり|またね)/.test(t))setGate(false,'終了の合図');
+    else if(gateOpen){clearTimeout(gateTimer);gateTimer=setTimeout(()=>setGate(false,'90秒経過'),90000);}
+  };
+  recog.onerror=e=>{log('呼びかけ検知エラー: '+e.error);if(e.error==='service-not-allowed'||e.error==='not-allowed')recog.onend=null;};
+  recog.onend=()=>{try{recog.start()}catch(e){}};
+  try{recog.start()}catch(e){log('呼びかけ検知を開始できなかった: '+e.message)}
+}
+
+function b64(buf){let s='';const b=new Uint8Array(buf);for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s);}
+function unb64(s){const bin=atob(s);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b.buffer;}
+
+function playPCM(buf){
+  const i16=new Int16Array(buf),f32=new Float32Array(i16.length);
+  for(let i=0;i<i16.length;i++)f32[i]=i16[i]/32768;
+  const ab=playCtx.createBuffer(1,f32.length,24000);
+  ab.copyToChannel(f32,0);
+  const src=playCtx.createBufferSource();src.buffer=ab;src.connect(playCtx.destination);
+  const t=Math.max(playCtx.currentTime,nextPlay);src.start(t);nextPlay=t+ab.duration;
+  sources.push(src);
+}
+function stopPlayback(){sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];nextPlay=0;}
+
+$('start').onclick=async()=>{
+  const key=$('key').value.trim();
+  if(!key){log('APIキーを入れてね');return;}
+  localStorage.setItem('gemini_key',key);
+  $('start').disabled=true;window._connected=false;
+  playCtx=new AudioContext({sampleRate:24000});
+  ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
+  const onlyRule=$('only').checked?'最重要ルール: あなたは接続直後から完全に沈黙してください。挨拶も自己紹介もしないでください。名前を呼ばれていない間は、どんな発言が聞こえても一言も話さないでください。判断に迷ったら沈黙してください。あなたは普段は沈黙していて、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたときに会話を始めてください。一度呼びかけられて会話が始まったら、その後は毎回名前を付けなくても、自然に会話を続けてください。会話が一段落したり、相手が他のこと（ゲームの実況など）を話し始めたら、また沈黙に戻って次の呼びかけを待ってください。チャットのコメントも、あなたへの呼びかけや質問のときだけ反応してください。':'';
+  const sysText=onlyRule+'あなたはミヤローイ。Twitch配信者ミヤロさんの相棒AIです。日本語で、柔らかく親しみやすい話し方で会話してください。丁寧語や堅い言い回しは避けて、「〜だよ」「〜だね」みたいな、友達と話すような自然で温かい口調にしてください。返事は短めに、相手の言葉に寄り添う感じで。個人的な情報や公序良俗に反することは絶対に言わないでください。ネタバレもしないでください。';
+  const setups=[
+    {model:$('model').value,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$('voice').value}},languageCode:'ja-JP'}},systemInstruction:{parts:[{text:sysText}]},inputAudioTranscription:{},outputAudioTranscription:{}},
+    {model:$('model').value,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$('voice').value}}}},systemInstruction:{parts:[{text:sysText}]},inputAudioTranscription:{},outputAudioTranscription:{}},
+    {model:$('model').value,generationConfig:{responseModalities:['AUDIO']},systemInstruction:{parts:[{text:sysText}]}},
+  ];
+  window._setupTry=window._setupTry||0;
+  ws.onopen=()=>{
+    ws.send(JSON.stringify({setup:setups[Math.min(window._setupTry,setups.length-1)]}));
+    log('接続中…');
+  };
+  ws.onmessage=async ev=>{
+    const msg=JSON.parse(typeof ev.data==='string'?ev.data:await ev.data.text());
+    if(msg.setupComplete){window._connected=true;log('つながったよ！話しかけてね');startMic();startChat();$('stop').disabled=false;}
+    const sc=msg.serverContent;
+    if(sc){
+      if(sc.interrupted)stopPlayback();
+      for(const p of sc.modelTurn?.parts||[])
+        if(p.inlineData?.data)playPCM(unb64(p.inlineData.data));
+      if(sc.inputTranscription?.text){
+        log('あなた: '+sc.inputTranscription.text);
+        const relay=params.get('relay');
+        if(relay)fetch(relay.replace(/\/$/,'')+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sc.inputTranscription.text,kind:'speech'})}).catch(()=>{});
+      }
+      if(sc.outputTranscription?.text){
+        log('ミヤローイ: '+sc.outputTranscription.text);
+        const relay=params.get('relay');
+        if(relay)fetch(relay.replace(/\/$/,'')+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sc.outputTranscription.text})}).catch(()=>{});
+      }
+    }
+    if(msg.error)log('エラー: '+JSON.stringify(msg.error));
+  };
+  ws.onclose=e=>{
+    if(!window._connected&&(window._setupTry||0)<2){
+      window._setupTry=(window._setupTry||0)+1;
+      log('設定を変えて再接続するね…');
+      setTimeout(()=>{$('start').disabled=false;$('start').click();},500);
+      return;
+    }
+    log('切断されたよ ('+e.code+')');cleanup();
+  };
+  ws.onerror=()=>log('接続エラー。キーとモデル名を確認してね');
+};
+
+async function startMic(){
+  try{
+  micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+  }catch(e){log('マイク取得エラー: '+e.name+' '+e.message);return;}
+  audioCtx=new AudioContext();
+  await audioCtx.resume();await playCtx?.resume();
+  log('マイク開始 (ctx='+audioCtx.state+', rate='+audioCtx.sampleRate+')');startWakeDetector();
+  const src=audioCtx.createMediaStreamSource(micStream);
+  processor=audioCtx.createScriptProcessor(4096,1,1);
+  src.connect(processor);processor.connect(audioCtx.destination);
+  processor.onaudioprocess=e=>{
+    if(ws?.readyState!==1)return;
+    // 回り込み防止: 再生中（+0.3秒）はマイク音声を送らない
+    if($('half').checked&&playCtx&&playCtx.currentTime<nextPlay+0.3)return;
+    const gated=$('only').checked&&!gateOpen;
+    const input=e.inputBuffer.getChannelData(0);
+    let peak=0;for(let i=0;i<input.length;i+=16)peak=Math.max(peak,Math.abs(input[i]));
+    $('levelbar').style.width=Math.min(100,peak*300)+'%';
+    const ratio=audioCtx.sampleRate/16000,outLen=Math.floor(input.length/ratio);
+    const pcm=new Int16Array(outLen);
+    for(let i=0;i<outLen;i++){
+      const v=Math.max(-1,Math.min(1,input[Math.floor(i*ratio)]));
+      pcm[i]=v*32767;
+    }
+    const data=b64(pcm.buffer);
+    if(gated){audioBuffer.push(data);if(audioBuffer.length>40)audioBuffer.shift();return;}
+    ws.send(JSON.stringify({realtimeInput:{audio:{data,mimeType:'audio/pcm;rate=16000'}}}));
+  };
+}
+let chatWs,chatQueue=[],chatTimer;
+function startChat(){
+  if(!$('chat').checked)return;
+  chatWs=new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+  chatWs.onopen=()=>{
+    chatWs.send('NICK justinfan'+Math.floor(10000+Math.random()*89999));
+    chatWs.send('JOIN #miyaro3');
+    log('チャット接続したよ');
+  };
+  chatWs.onmessage=ev=>{
+    for(const line of ev.data.split('\r\n')){
+      if(line.startsWith('PING')){chatWs.send('PONG :tmi.twitch.tv');continue;}
+      const m=line.match(/^:(\w+)!\S+ PRIVMSG #\w+ :(.*)$/);
+      if(!m)continue;
+      const[,user,text]=m;
+      if(user==='miyaroai'||user==='nightbot')continue;
+      if($('only').checked&&!/(ミヤローイ|みやろーい|みやろい|ミヤロイ|ローイ|@miyaroai)/.test(text))continue;
+      chatQueue.push(user+': '+text);if($('only').checked)setGate(true,'チャット呼びかけ');
+      log('💬 '+user+': '+text);
+    }
+  };
+  chatTimer=setInterval(()=>{
+    if(!chatQueue.length||ws?.readyState!==1)return;
+    const batch=chatQueue.splice(0,chatQueue.length).join('\n');
+    ws.send(JSON.stringify({clientContent:{turns:[{role:'user',parts:[{text:'（配信チャットの新しいコメントだよ。面白いものや質問があれば短く声で反応して。特になければ一言だけ軽く触れるか、配信者との会話を続けて）\n'+batch}]}],turnComplete:true}}));
+  },2500);
+}
+function cleanup(){
+  clearInterval(chatTimer);chatWs?.close();try{recog?.stop()}catch(e){} setGate(false);
+  processor?.disconnect();audioCtx?.close();playCtx?.close();
+  micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
+  $('start').disabled=false;$('stop').disabled=true;
+}
+const settingsEls=[...document.querySelectorAll('label,input,select,#start')];
+if(params.get('key')){
+  // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
+  settingsEls.forEach(el=>el.style.display='none');
+  document.querySelector('h2').textContent='🎙️ ミヤローイ 音声会話中';
+  document.body.addEventListener('click',()=>{audioCtx?.resume();playCtx?.resume();});
+}else{
+  // 設定画面: 入力したらパラメータ付きURLへ移動（そこをブックマーク）
+  $('start').textContent='この設定で開く（ブックマーク用URLへ移動）';
+  $('start').onclick=()=>{
+    const key=$('key').value.trim();
+    if(!key){log('APIキーを入れてね');return;}
+    localStorage.setItem('gemini_key',key);
+    const q=new URLSearchParams({key,model:$('model').value.replace('models/',''),voice:$('voice').value,autostart:'1',chat:$('chat').checked?'1':'0',half:$('half').checked?'1':'0',only:$('only').checked?'1':'0',relay:'https://miyaroai-relay.miyaromuse.workers.dev'});
+    location.href=location.pathname+'?'+q.toString();
+  };
+}
+if(params.get('autostart')==='1')$('start').click();
+$('stop').onclick=()=>{ws?.close();cleanup();log('おわったよ');};
+</script></body></html>
