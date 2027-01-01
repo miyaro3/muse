@@ -99,7 +99,7 @@ $('start').onclick=async()=>{
   playCtx=new AudioContext({sampleRate:24000});
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
   const onlyRule='会話モードのルール: 普段は沈黙し、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたら会話を始めてください。一度会話が始まったら名前なしでも自然に続けてください。「ありがとう」「もういいよ」など会話が終わる合図があったら、短く返事をして沈黙に戻ってください。実況や独り言、あなた宛てでない発言には反応しないでください。チャットのコメントもあなたへの呼びかけや質問のときだけ反応してください。';
-  const gateRule=$('only').checked?'最重要ルール: あなたは接続直後から完全に沈黙してください。挨拶も自己紹介もしないでください。名前を呼ばれていない間は、どんな発言が聞こえても一言も話さないでください。判断に迷ったら沈黙してください。あなたは普段は沈黙していて、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたときに会話を始めてください。一度呼びかけられて会話が始まったら、その後は毎回名前を付けなくても、自然に会話を続けてください。会話が一段落したり、相手が他のこと（ゲームの実況など）を話し始めたら、また沈黙に戻って次の呼びかけを待ってください。チャットのコメントも、あなたへの呼びかけや質問のときだけ反応してください。';
+  const gateRule=$('only').checked?'最重要ルール: あなたは接続直後から完全に沈黙してください。挨拶も自己紹介もしないでください。名前を呼ばれていない間は、どんな発言が聞こえても一言も話さないでください。判断に迷ったら沈黙してください。あなたは普段は沈黙していて、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたときに会話を始めてください。一度呼びかけられて会話が始まったら、その後は毎回名前を付けなくても、自然に会話を続けてください。会話が一段落したり、相手が他のこと（ゲームの実況など）を話し始めたら、また沈黙に戻って次の呼びかけを待ってください。チャットのコメントも、あなたへの呼びかけや質問のときだけ反応してください。':'';
   const sysText=onlyRule+gateRule+'あなたはミヤローイ。Twitch配信者ミヤロさんの相棒AIです。日本語で、柔らかく親しみやすい話し方で会話してください。丁寧語や堅い言い回しは避けて、「〜だよ」「〜だね」みたいな、友達と話すような自然で温かい口調にしてください。返事は短めに、相手の言葉に寄り添う感じで。個人的な情報や公序良俗に反することは絶対に言わないでください。ネタバレもしないでください。';
   const setups=[
     {model:$('model').value,generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:$('voice').value}},languageCode:'ja-JP'}},systemInstruction:{parts:[{text:sysText}]},inputAudioTranscription:{},outputAudioTranscription:{}},
