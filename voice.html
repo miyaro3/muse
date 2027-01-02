@@ -29,6 +29,7 @@ button:disabled{background:#555}
 <button id="start">会話をはじめる</button>
 <button id="stop" disabled>会話をおわる</button>
 <label id="screenlabel"><input type="checkbox" id="screen" style="width:auto"> 画面も見せる（実験的）</label>
+<label id="locklabel"><input type="checkbox" id="lock" style="width:auto"> 会話モード固定（待機に戻らない）</label>
 <button id="gatebtn">会話モード切替（MキーでもOK）</button>
 <div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
 <div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
@@ -37,7 +38,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v8');
+log('ページ読み込み完了 v9');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -86,6 +87,7 @@ function stopScreen(){
   log('画面共有停止');
 }
 $('screen').onchange=()=>{$('screen').checked?startScreen():stopScreen();};
+$('lock').onchange=()=>{if($('lock').checked){mutedUntil=0;log('会話モード固定オン');}else log('会話モード固定オフ');};
 $('chat').onchange=()=>{
   if($('chat').checked){startChat();log('チャット読み上げオン');}
   else{clearInterval(chatTimer);try{chatWs?.close()}catch(e){}chatQueue=[];log('チャット読み上げオフ');}
@@ -168,7 +170,7 @@ $('start').onclick=async()=>{
         if(Date.now()<mutedUntil&&/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ|メアロイ|めあろい|ミヤロウィ|みやろう)/.test(sc.inputTranscription.text)){
           mutedUntil=0;log('呼びかけ検知。再開するね');
         }
-        else if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
+        else if(!$('lock').checked&&/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
           mutedUntil=Infinity;stopPlayback();
           log('終了の合図を検知。返事を止めるね（名前を呼べば再開）');
         }
@@ -270,7 +272,7 @@ function cleanup(){
   micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
   $('start').disabled=false;$('stop').disabled=true;
 }
-const settingsEls=[...document.querySelectorAll('label:not(#vollabel):not(#screenlabel):not(#chatlabel),input:not(#vol):not(#screen):not(#chat),select')];
+const settingsEls=[...document.querySelectorAll('label:not(#vollabel):not(#screenlabel):not(#chatlabel):not(#locklabel),input:not(#vol):not(#screen):not(#chat):not(#lock),select')];
 if(params.get('key')){
   // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
   settingsEls.forEach(el=>el.style.display='none');
