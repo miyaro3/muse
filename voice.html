@@ -23,7 +23,7 @@ button:disabled{background:#555}
   <option>Puck</option><option>Charon</option><option>Fenrir</option>
   <option>Orus</option><option>Zephyr</option>
 </select>
-<label><input id="chat" type="checkbox" checked style="width:auto"> 配信チャットを読んで反応する</label>
+<label id="chatlabel"><input id="chat" type="checkbox" checked style="width:auto"> 配信チャットを読んで反応する</label>
 <label><input id="half" type="checkbox" checked style="width:auto"> ミヤローイが話してる間はマイクを止める（回り込み防止）</label>
 <label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
 <button id="start">会話をはじめる</button>
@@ -37,7 +37,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v7');
+log('ページ読み込み完了 v8');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -86,6 +86,10 @@ function stopScreen(){
   log('画面共有停止');
 }
 $('screen').onchange=()=>{$('screen').checked?startScreen():stopScreen();};
+$('chat').onchange=()=>{
+  if($('chat').checked){startChat();log('チャット読み上げオン');}
+  else{clearInterval(chatTimer);try{chatWs?.close()}catch(e){}chatQueue=[];log('チャット読み上げオフ');}
+};
 $('gatebtn').onclick=()=>{mutedUntil=0;setGate(!gateOpen,'ボタン');};
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m'){mutedUntil=0;setGate(!gateOpen,'Mキー');}});
 function startWakeDetector(){
@@ -266,7 +270,7 @@ function cleanup(){
   micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
   $('start').disabled=false;$('stop').disabled=true;
 }
-const settingsEls=[...document.querySelectorAll('label:not(#vollabel):not(#screenlabel),input:not(#vol):not(#screen),select')];
+const settingsEls=[...document.querySelectorAll('label:not(#vollabel):not(#screenlabel):not(#chatlabel),input:not(#vol):not(#screen):not(#chat),select')];
 if(params.get('key')){
   // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
   settingsEls.forEach(el=>el.style.display='none');
