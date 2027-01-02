@@ -64,8 +64,8 @@ function setGate(open,why){
     audioBuffer=[];
   }
 }
-$('gatebtn').onclick=()=>setGate(!gateOpen,'ボタン');
-document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m')setGate(!gateOpen,'Mキー');});
+$('gatebtn').onclick=()=>{mutedUntil=0;setGate(!gateOpen,'ボタン');};
+document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m'){mutedUntil=0;setGate(!gateOpen,'Mキー');}});
 function startWakeDetector(){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR||!$('only').checked)return;
