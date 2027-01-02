@@ -27,6 +27,7 @@ button:disabled{background:#555}
 <label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
 <button id="start">会話をはじめる</button>
 <button id="stop" disabled>会話をおわる</button>
+<label>音量 <input type="range" id="vol" min="0" max="150" value="100"></label>
 <button id="gatebtn">会話モード切替（MキーでもOK）</button>
 <div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
 <div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
@@ -44,8 +45,11 @@ if(params.get('chat')==='0')$('chat').checked=false;
 if(params.get('half')==='0')$('half').checked=false;
 if(params.get('only')==='0')$('only').checked=false;
 if(params.get('only')==='1')$('only').checked=false; // 門番は廃止
+if(params.get('vol'))$('vol').value=params.get('vol');
+$('vol').oninput=()=>localStorage.setItem('miyaroi_vol',$('vol').value);
+if(!params.get('vol')&&localStorage.getItem('miyaroi_vol'))$('vol').value=localStorage.getItem('miyaroi_vol');
 let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
-let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=Infinity;
+let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=Infinity,userStopped=false,reconnectDelay=1000;
 function setGate(open,why){
   gateOpen=open;
   if(!open)gateClosedAt=Date.now();
@@ -88,14 +92,14 @@ function playPCM(buf){
   for(let i=0;i<i16.length;i++)f32[i]=i16[i]/32768;
   const ab=playCtx.createBuffer(1,f32.length,24000);
   ab.copyToChannel(f32,0);
-  const src=playCtx.createBufferSource();src.buffer=ab;src.connect(playCtx.destination);
+  const src=playCtx.createBufferSource();src.buffer=ab;const g=playCtx.createGain();g.gain.value=$('vol').value/100;src.connect(g);g.connect(playCtx.destination);
   const t=Math.max(playCtx.currentTime,nextPlay);src.start(t);nextPlay=t+ab.duration;
   sources.push(src);
 }
 function stopPlayback(){sources.forEach(s=>{try{s.stop()}catch(e){}});sources=[];nextPlay=0;}
 
 $('start').onclick=async()=>{
-  log('開始ボタンが押されたよ (門番='+$('only').checked+')');
+  userStopped=false;log('開始ボタンが押されたよ (門番='+$('only').checked+')');
   const key=$('key').value.trim();
   if(!key){log('APIキーを入れてね');return;}
   localStorage.setItem('gemini_key',key);
@@ -117,7 +121,7 @@ $('start').onclick=async()=>{
   };
   ws.onmessage=async ev=>{
     const msg=JSON.parse(typeof ev.data==='string'?ev.data:await ev.data.text());
-    if(msg.setupComplete){window._connected=true;log('つながったよ！話しかけてね');startMic();startChat();$('stop').disabled=false;}
+    if(msg.setupComplete){window._connected=true;reconnectDelay=1000;log('つながったよ！話しかけてね');startMic();startChat();$('stop').disabled=false;}
     const sc=msg.serverContent;
     if(sc){
       if(sc.interrupted)stopPlayback();
@@ -150,7 +154,12 @@ $('start').onclick=async()=>{
       setTimeout(()=>{$('start').disabled=false;$('start').click();},500);
       return;
     }
-    log('切断されたよ ('+e.code+')');cleanup();
+    log('切断されたよ ('+e.code+')');
+    if(!userStopped){
+      log(Math.round(reconnectDelay/1000)+'秒後に再接続するね');
+      setTimeout(()=>{$('start').disabled=false;$('start').click();},reconnectDelay);
+      reconnectDelay=Math.min(reconnectDelay*2,30000);
+    }else cleanup();
   };
   ws.onerror=()=>log('接続エラー。キーとモデル名を確認してね');
 };
@@ -235,5 +244,5 @@ if(params.get('key')){
   };
 }
 if(params.get('autostart')==='1'&&params.get('key'))$('start').click();
-$('stop').onclick=()=>{ws?.close();cleanup();log('おわったよ');};
+$('stop').onclick=()=>{userStopped=true;ws?.close();cleanup();log('おわったよ');};
 </script></body></html>
