@@ -28,6 +28,7 @@ button:disabled{background:#555}
 <label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
 <button id="start">会話をはじめる</button>
 <button id="stop" disabled>会話をおわる</button>
+<label id="screenlabel"><input type="checkbox" id="screen" style="width:auto"> 画面も見せる（実験的）</label>
 <button id="gatebtn">会話モード切替（MキーでもOK）</button>
 <div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
 <div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
@@ -36,7 +37,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v6');
+log('ページ読み込み完了 v7');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -49,7 +50,7 @@ if(params.get('vol'))$('vol').value=params.get('vol');
 $('vol').oninput=()=>localStorage.setItem('miyaroi_vol',$('vol').value);
 if(!params.get('vol')&&localStorage.getItem('miyaroi_vol'))$('vol').value=localStorage.getItem('miyaroi_vol');
 let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
-let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=Infinity,userStopped=false,reconnectDelay=1000;
+let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=Infinity,userStopped=false,reconnectDelay=1000,screenStream,screenTimer;
 function setGate(open,why){
   gateOpen=open;
   if(!open)gateClosedAt=Date.now();
@@ -64,6 +65,27 @@ function setGate(open,why){
     audioBuffer=[];
   }
 }
+async function startScreen(){
+  try{
+    screenStream=await navigator.mediaDevices.getDisplayMedia({video:true});
+  }catch(e){log('画面共有エラー: '+e.message);$('screen').checked=false;return;}
+  const video=document.createElement('video');video.srcObject=screenStream;video.muted=true;await video.play();
+  const canvas=document.createElement('canvas');
+  log('画面共有開始');
+  screenTimer=setInterval(()=>{
+    if(!ws||ws.readyState!==1||!video.videoWidth)return;
+    canvas.width=768;canvas.height=Math.round(768*video.videoHeight/video.videoWidth);
+    canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);
+    const data=canvas.toDataURL('image/jpeg',0.6).split(',')[1];
+    ws.send(JSON.stringify({realtimeInput:{video:{data,mimeType:'image/jpeg'}}}));
+  },2000);
+  screenStream.getVideoTracks()[0].onended=()=>stopScreen();
+}
+function stopScreen(){
+  clearInterval(screenTimer);screenStream?.getTracks().forEach(t=>t.stop());screenStream=null;
+  log('画面共有停止');
+}
+$('screen').onchange=()=>{$('screen').checked?startScreen():stopScreen();};
 $('gatebtn').onclick=()=>{mutedUntil=0;setGate(!gateOpen,'ボタン');};
 document.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='m'){mutedUntil=0;setGate(!gateOpen,'Mキー');}});
 function startWakeDetector(){
@@ -244,7 +266,7 @@ function cleanup(){
   micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
   $('start').disabled=false;$('stop').disabled=true;
 }
-const settingsEls=[...document.querySelectorAll('label:not(#vollabel),input:not(#vol),select')];
+const settingsEls=[...document.querySelectorAll('label:not(#vollabel):not(#screenlabel),input:not(#vol):not(#screen),select')];
 if(params.get('key')){
   // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
   settingsEls.forEach(el=>el.style.display='none');
