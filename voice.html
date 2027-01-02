@@ -139,7 +139,7 @@ $('start').onclick=async()=>{
         if(p.inlineData?.data&&Date.now()>=mutedUntil)playPCM(unb64(p.inlineData.data));
       if(sc.inputTranscription?.text){
         log('あなた: '+sc.inputTranscription.text);
-        if(Date.now()<mutedUntil&&/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ)/.test(sc.inputTranscription.text)){
+        if(Date.now()<mutedUntil&&/(ミヤローイ|みやろーい|みやろい|ローイ|ミアロイ|メアロイ|めあろい|ミヤロウィ|みやろう)/.test(sc.inputTranscription.text)){
           mutedUntil=0;log('呼びかけ検知。再開するね');
         }
         else if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
