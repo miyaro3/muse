@@ -9,6 +9,7 @@ button:disabled{background:#555}
 #log{white-space:pre-wrap;background:#0e0e10;border-radius:6px;padding:12px;min-height:160px;font-size:14px}
 </style></head><body>
 <h2>🎙️ ミヤローイ 音声会話</h2>
+<label id="vollabel">音量 <input type="range" id="vol" min="0" max="150" value="100"></label>
 <label>Gemini APIキー（このブラウザにだけ保存されます）</label>
 <input id="key" type="password" placeholder="AIza...">
 <label>モデル</label>
@@ -27,7 +28,6 @@ button:disabled{background:#555}
 <label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
 <button id="start">会話をはじめる</button>
 <button id="stop" disabled>会話をおわる</button>
-<label id="vollabel">音量 <input type="range" id="vol" min="0" max="150" value="100"></label>
 <button id="gatebtn">会話モード切替（MキーでもOK）</button>
 <div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
 <div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
@@ -36,7 +36,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v3');
+log('ページ読み込み完了 v4');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
