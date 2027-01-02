@@ -36,7 +36,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v4');
+log('ページ読み込み完了 v5');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -104,7 +104,8 @@ $('start').onclick=async()=>{
   if(!key){log('APIキーを入れてね');return;}
   localStorage.setItem('gemini_key',key);
   $('start').disabled=true;window._connected=false;
-  playCtx=new AudioContext({sampleRate:24000});
+  if(!playCtx||playCtx.state==='closed')playCtx=new AudioContext({sampleRate:24000});
+  playCtx.resume();
   ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
   const onlyRule='会話モードのルール: 普段は沈黙し、「ミヤローイ」「みやろーい」「みやろい」「ローイ」「ミアロイ」と呼びかけられたら、必ずすぐに声で返事をして会話を始めてください。名前だけ呼ばれた場合も「はーい」など短く反応してください。一度会話が始まったら名前なしでも自然に続けてください。「ありがとう」「もういいよ」「終わり」など会話が終わる合図があったら、一言だけ返して必ず沈黙に戻ってください。その後は名前で呼びかけられるまで絶対に話さないでください。実況や独り言、あなた宛てでない発言には反応しないでください。チャットのコメントもあなたへの呼びかけや質問のときだけ反応してください。';
   const gateRule=$('only').checked?'最重要ルール: あなたは接続直後から完全に沈黙してください。挨拶も自己紹介もしないでください。名前を呼ばれていない間は、どんな発言が聞こえても一言も話さないでください。判断に迷ったら沈黙してください。あなたは普段は沈黙していて、「ミヤローイ」「みやろーい」「みやろい」「ローイ」と呼びかけられたときに会話を始めてください。一度呼びかけられて会話が始まったら、その後は毎回名前を付けなくても、自然に会話を続けてください。会話が一段落したり、相手が他のこと（ゲームの実況など）を話し始めたら、また沈黙に戻って次の呼びかけを待ってください。チャットのコメントも、あなたへの呼びかけや質問のときだけ反応してください。':'';
@@ -121,7 +122,14 @@ $('start').onclick=async()=>{
   };
   ws.onmessage=async ev=>{
     const msg=JSON.parse(typeof ev.data==='string'?ev.data:await ev.data.text());
-    if(msg.setupComplete){window._connected=true;reconnectDelay=1000;log('つながったよ！話しかけてね');startMic();startChat();$('stop').disabled=false;}
+    if(msg.setupComplete){
+      const isReconnect=window._everConnected;
+      window._connected=true;window._everConnected=true;reconnectDelay=1000;
+      // 再接続直後は新しいセッションが勝手に挨拶しがちなので、会話中だった場合も最初の8秒だけ返事の音を止める（名前を呼べばすぐ解除）
+      if(isReconnect&&mutedUntil!==Infinity&&Date.now()>=mutedUntil){mutedUntil=Date.now()+8000;log('再接続したよ。最初の挨拶だけ止めておくね（名前を呼べばすぐ再開）');}
+      else log('つながったよ！話しかけてね');
+      startMic();startChat();$('stop').disabled=false;
+    }
     const sc=msg.serverContent;
     if(sc){
       if(sc.interrupted)stopPlayback();
@@ -154,7 +162,7 @@ $('start').onclick=async()=>{
       setTimeout(()=>{$('start').disabled=false;$('start').click();},500);
       return;
     }
-    log('切断されたよ ('+e.code+')');
+    log('切断されたよ ('+e.code+')');stopPlayback();
     if(!userStopped){
       log(Math.round(reconnectDelay/1000)+'秒後に再接続するね');
       setTimeout(()=>{$('start').disabled=false;$('start').click();},reconnectDelay);
@@ -165,6 +173,11 @@ $('start').onclick=async()=>{
 };
 
 async function startMic(){
+  // 再接続のたびにマイク処理が二重にならないよう、前のものを片付ける
+  if(processor){try{processor.disconnect()}catch(e){}processor=null;}
+  if(audioCtx&&audioCtx.state!=='closed'){try{await audioCtx.close()}catch(e){}}
+  if(micStream){micStream.getTracks().forEach(t=>t.stop());micStream=null;}
+  if(recog){try{recog.onend=null;recog.stop()}catch(e){}recog=null;}
   try{
   micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
   }catch(e){log('マイク取得エラー: '+e.name+' '+e.message);return;}
@@ -196,6 +209,9 @@ async function startMic(){
 let chatWs,chatQueue=[],chatTimer;
 function startChat(){
   if(!$('chat').checked)return;
+  // 再接続のたびにチャット接続と送信タイマーが二重にならないよう、前のものを閉じる
+  clearInterval(chatTimer);
+  if(chatWs){try{chatWs.onmessage=null;chatWs.close()}catch(e){}}
   chatWs=new WebSocket('wss://irc-ws.chat.twitch.tv:443');
   chatWs.onopen=()=>{
     chatWs.send('NICK justinfan'+Math.floor(10000+Math.random()*89999));
@@ -244,5 +260,5 @@ if(params.get('key')){
   };
 }
 if(params.get('autostart')==='1'&&params.get('key'))$('start').click();
-$('stop').onclick=()=>{userStopped=true;ws?.close();cleanup();log('おわったよ');};
+$('stop').onclick=()=>{userStopped=true;mutedUntil=Infinity;window._everConnected=false;ws?.close();cleanup();log('おわったよ');};
 </script></body></html>
