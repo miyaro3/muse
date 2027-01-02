@@ -36,7 +36,7 @@ button:disabled{background:#555}
 const $=id=>document.getElementById(id);
 const log=m=>{$('log').textContent+=m+"\n";$('log').scrollTop=1e9;};
 window.onerror=(m)=>log('ページエラー: '+m);
-log('ページ読み込み完了 v5');
+log('ページ読み込み完了 v6');
 const params=new URLSearchParams(location.search);
 $('key').value=params.get('key')||localStorage.getItem('gemini_key')||'';
 if(params.get('voice'))$('voice').value=params.get('voice');
@@ -88,6 +88,8 @@ function b64(buf){let s='';const b=new Uint8Array(buf);for(let i=0;i<b.length;i+
 function unb64(s){const bin=atob(s);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b.buffer;}
 
 function playPCM(buf){
+  if(playCtx.state!=='running'){playCtx.resume();log('音声出力を再開したよ ('+playCtx.state+')');}
+  if(nextPlay>playCtx.currentTime+3)nextPlay=playCtx.currentTime;
   const i16=new Int16Array(buf),f32=new Float32Array(i16.length);
   for(let i=0;i<i16.length;i++)f32[i]=i16[i]/32768;
   const ab=playCtx.createBuffer(1,f32.length,24000);
