@@ -45,7 +45,7 @@ if(params.get('half')==='0')$('half').checked=false;
 if(params.get('only')==='0')$('only').checked=false;
 if(params.get('only')==='1')$('only').checked=false; // 門番は廃止
 let ws,micStream,audioCtx,processor,playCtx,nextPlay=0,sources=[];
-let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=0;
+let gateOpen=false,gateTimer,recog,audioBuffer=[],gateClosedAt=0,mutedUntil=Infinity;
 function setGate(open,why){
   gateOpen=open;
   if(!open)gateClosedAt=Date.now();
@@ -129,8 +129,8 @@ $('start').onclick=async()=>{
           mutedUntil=0;log('呼びかけ検知。再開するね');
         }
         else if(/(終わり|おわり|ありがとう|もういいよ|またね)/.test(sc.inputTranscription.text)){
-          mutedUntil=Date.now()+20000;stopPlayback();
-          log('終了の合図を検知。20秒間返事を止めるね（名前を呼べば再開）');
+          mutedUntil=Infinity;stopPlayback();
+          log('終了の合図を検知。返事を止めるね（名前を呼べば再開）');
         }
         const relay=params.get('relay');
         if(relay)fetch(relay.replace(/\/$/,'')+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:sc.inputTranscription.text,kind:'speech'})}).catch(()=>{});
