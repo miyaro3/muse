@@ -27,7 +27,7 @@ button:disabled{background:#555}
 <label><input id="only" type="checkbox" checked style="width:auto"> 呼びかけられたときだけ反応する</label>
 <button id="start">会話をはじめる</button>
 <button id="stop" disabled>会話をおわる</button>
-<label>音量 <input type="range" id="vol" min="0" max="150" value="100"></label>
+<label id="vollabel">音量 <input type="range" id="vol" min="0" max="150" value="100"></label>
 <button id="gatebtn">会話モード切替（MキーでもOK）</button>
 <div id="gate" style="font-weight:bold;margin:8px 0">🔇 待機中（「ミヤローイ」と呼んでね）</div>
 <div id="level" style="height:10px;background:#333;border-radius:5px;margin:8px 0"><div id="levelbar" style="height:100%;width:0;background:#9146ff;border-radius:5px"></div></div>
@@ -226,7 +226,7 @@ function cleanup(){
   micStream?.getTracks().forEach(t=>t.stop());stopPlayback();
   $('start').disabled=false;$('stop').disabled=true;
 }
-const settingsEls=[...document.querySelectorAll('label,input,select')];
+const settingsEls=[...document.querySelectorAll('label:not(#vollabel),input:not(#vol),select')];
 if(params.get('key')){
   // パラメータ付きURL: 設定画面を隠してすぐ使える画面に
   settingsEls.forEach(el=>el.style.display='none');
